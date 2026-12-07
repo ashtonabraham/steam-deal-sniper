@@ -1,8 +1,8 @@
-# Deal Sniper
+# Steam Deal Sniper
 
 Watches your Steam wishlist across ~30 stores and flags any game at or near its all-time low price.
 
-Sign in with Steam (or paste a profile link), and Deal Sniper imports your wishlist, finds the cheapest current price for every game across Steam, GOG, Fanatical, Humble, Green Man Gaming and more, and sorts the list so the best deals come first: 🎁 free, 🔥 at the all-time low, near the low (within 15%), then everything else on sale.
+Sign in with Steam (or paste a profile link), and Steam Deal Sniper imports your wishlist, finds the cheapest current price for every game across Steam, GOG, Fanatical, Humble, Green Man Gaming and more, and sorts the list so the best deals come first: 🎁 free, 🔥 at the all-time low, near the low (within 15%), then everything else on sale.
 
 ## Making few API calls
 

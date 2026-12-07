@@ -37,7 +37,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ f
   if (!steamid) {
     return (
       <main className="mx-auto max-w-xl px-4 py-24">
-        <h1 className="mb-2 text-3xl font-bold">Deal Sniper</h1>
+        <h1 className="mb-2 text-3xl font-bold">Steam Deal Sniper</h1>
         <p className="mb-8 text-slate-400">
           Watches your Steam wishlist across ~30 stores and flags anything at or near its all-time low.
         </p>
@@ -49,7 +49,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ f
           Sign in with Steam
         </a>
         <p className="mt-3 text-xs text-slate-500">
-          You sign in on steamcommunity.com. Deal Sniper only receives your public Steam ID, never your password.
+          You sign in on steamcommunity.com. Steam Deal Sniper only receives your public Steam ID, never your password. Not affiliated with Valve or Steam.
         </p>
         {errorText && <p className="mt-4 text-sm text-rose-400">{errorText}</p>}
 
@@ -76,7 +76,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ f
     <main className="mx-auto max-w-6xl px-4 py-8">
       <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold">Deal Sniper</h1>
+          <h1 className="text-2xl font-bold">Steam Deal Sniper</h1>
           <div className="text-sm text-slate-400">
             {rows.length} wishlisted games ·{" "}
             <form action={signOut} className="inline">
