@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS games (
   image            TEXT    NOT NULL,
   itad_id          TEXT,
   mapped_at        INTEGER NOT NULL,
-  price_checked_at INTEGER
+  price_checked_at INTEGER  -- unused since prices went per-country (see price_checks)
 );
 
 CREATE TABLE IF NOT EXISTS wishlist (
@@ -23,11 +23,16 @@ CREATE TABLE IF NOT EXISTS wishlist (
   PRIMARY KEY (steamid, appid)
 );
 
--- Only written when something changes, so a week of unchanged prices is one
--- row, not 7. price_checked_at on games records when we last looked.
-CREATE TABLE IF NOT EXISTS price_points (
+-- Prices depend on the visitor's country: different stores, prices and
+-- currency. Amounts are integers in the currency's minor unit (cents for USD,
+-- whole yen for JPY), as ITAD's amountInt. Only written when something
+-- changes, so a week of unchanged prices is one row, not 7. (This replaced
+-- the US-only price_points table, which is no longer read.)
+CREATE TABLE IF NOT EXISTS prices (
   itad_id       TEXT    NOT NULL,
+  country       TEXT    NOT NULL,
   taken_at      INTEGER NOT NULL,
+  currency      TEXT    NOT NULL,
   price_cents   INTEGER NOT NULL,
   regular_cents INTEGER NOT NULL,
   cut           INTEGER NOT NULL,
@@ -36,7 +41,30 @@ CREATE TABLE IF NOT EXISTS price_points (
   low_all_cents INTEGER,
   low_y1_cents  INTEGER,
   low_m3_cents  INTEGER,
-  PRIMARY KEY (itad_id, taken_at)
+  PRIMARY KEY (itad_id, country, taken_at)
+);
+
+-- When each game was last priced for each country.
+CREATE TABLE IF NOT EXISTS price_checks (
+  itad_id    TEXT    NOT NULL,
+  country    TEXT    NOT NULL,
+  checked_at INTEGER NOT NULL,
+  PRIMARY KEY (itad_id, country)
+);
+
+-- Subscriptions a game is included in (Game Pass, EA Play, ...), refreshed
+-- with its prices. JSON array of {name, leaving}; no row means none.
+CREATE TABLE IF NOT EXISTS subs (
+  itad_id TEXT NOT NULL,
+  country TEXT NOT NULL,
+  subs    TEXT NOT NULL,
+  PRIMARY KEY (itad_id, country)
+);
+
+-- The country each user's prices are shown for: the one they last synced from.
+CREATE TABLE IF NOT EXISTS users (
+  steamid TEXT PRIMARY KEY,
+  country TEXT NOT NULL
 );
 
 -- ITAD deal link → the store page it ends up on, resolved once. store_url is

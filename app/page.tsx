@@ -6,11 +6,12 @@ import { getLastSync, getWishlistRows, type DealStatus, type LastSync, type Wish
 
 export const dynamic = "force-dynamic";
 
-const FILTERS: { key: string; label: string; match: (s: DealStatus) => boolean }[] = [
+const FILTERS: { key: string; label: string; match: (r: WishlistRow) => boolean }[] = [
   { key: "all", label: "All", match: () => true },
-  { key: "atl", label: "🔥 All-time low", match: (s) => s === "atl" || s === "free" },
-  { key: "near", label: "Near ATL", match: (s) => s === "free" || s === "atl" || s === "near" },
-  { key: "sale", label: "On sale", match: (s) => s !== "full" && s !== "none" },
+  { key: "atl", label: "🔥 All-time low", match: (r) => r.status === "atl" || r.status === "free" },
+  { key: "near", label: "Near ATL", match: (r) => ["free", "atl", "near"].includes(r.status) },
+  { key: "sale", label: "On sale", match: (r) => r.status !== "full" && r.status !== "none" },
+  { key: "subs", label: "🎮 In a subscription", match: (r) => r.subs.length > 0 },
 ];
 
 const BADGE: Record<DealStatus, { text: string; cls: string } | null> = {
@@ -22,7 +23,23 @@ const BADGE: Record<DealStatus, { text: string; cls: string } | null> = {
   none: { text: "No price yet", cls: "bg-slate-500/15 text-slate-400 ring-slate-500/40" },
 };
 
-const usd = (cents: number | null) => (cents === null ? "—" : cents === 0 ? "Free" : `$${(cents / 100).toFixed(2)}`);
+/** Formats an amount in the currency's minor unit (cents, or whole yen for JPY). */
+function money(minor: number | null, currency: string | null): string {
+  if (minor === null || currency === null) return "—";
+  if (minor === 0) return "Free";
+  const fmt = new Intl.NumberFormat("en", { style: "currency", currency });
+  return fmt.format(minor / 10 ** (fmt.resolvedOptions().maximumFractionDigits ?? 2));
+}
+
+function countryName(code: string): string {
+  try {
+    return new Intl.DisplayNames(["en"], { type: "region" }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+const shortDate = (iso: string) => new Date(iso).toLocaleDateString("en", { month: "short", day: "numeric" });
 
 const ERRORS: Record<string, string> = {
   login: "Steam sign-in didn't go through. Please try again.",
@@ -68,9 +85,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ f
   }
 
   const active = FILTERS.find((f) => f.key === filter) ?? FILTERS[0];
-  const [rows, lastSync] = await Promise.all([getWishlistRows(steamid), getLastSync(steamid)]);
-  const shown = rows.filter((r) => active.match(r.status));
-  const count = (key: string) => rows.filter((r) => FILTERS.find((f) => f.key === key)!.match(r.status)).length;
+  const [{ country, rows }, lastSync] = await Promise.all([getWishlistRows(steamid), getLastSync(steamid)]);
+  const shown = rows.filter(active.match);
+  const count = (key: string) => rows.filter(FILTERS.find((f) => f.key === key)!.match).length;
+  const currency = rows.find((r) => r.currency)?.currency;
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-8">
@@ -78,7 +96,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ f
         <div>
           <h1 className="text-2xl font-bold">Steam Deal Sniper</h1>
           <div className="text-sm text-slate-400">
-            {rows.length} wishlisted games ·{" "}
+            {rows.length} wishlisted games · prices for {countryName(country)}
+            {currency ? ` (${currency})` : ""} ·{" "}
             <form action={signOut} className="inline">
               <button className="underline decoration-slate-600 hover:text-slate-200">sign out</button>
             </form>
@@ -148,24 +167,35 @@ function GameCard({ r }: { r: WishlistRow }) {
           {badge && <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs ring-1 ${badge.cls}`}>{badge.text}</span>}
         </div>
 
+        {r.subs.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {r.subs.map((s) => (
+              <span key={s.name} className="rounded-full bg-violet-500/15 px-2 py-0.5 text-xs text-violet-300 ring-1 ring-violet-500/40">
+                🎮 In {s.name}
+                {s.leaving ? ` · leaving ${shortDate(s.leaving)}` : ""}
+              </span>
+            ))}
+          </div>
+        )}
+
         {r.priceCents !== null ? (
           <>
             <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold">{usd(r.priceCents)}</span>
+              <span className="text-2xl font-bold">{money(r.priceCents, r.currency)}</span>
               {r.cut > 0 && (
                 <>
-                  <span className="text-sm text-slate-500 line-through">{usd(r.regularCents)}</span>
+                  <span className="text-sm text-slate-500 line-through">{money(r.regularCents, r.currency)}</span>
                   <span className="rounded bg-emerald-500/15 px-1.5 text-sm font-medium text-emerald-300">-{r.cut}%</span>
                 </>
               )}
             </div>
             <dl className="grid grid-cols-2 gap-x-4 text-xs text-slate-400">
               <dt>All-time low</dt>
-              <dd className="text-right text-slate-300">{usd(r.lowAllCents)}</dd>
+              <dd className="text-right text-slate-300">{money(r.lowAllCents, r.currency)}</dd>
               <dt>1-year low</dt>
-              <dd className="text-right text-slate-300">{usd(r.lowY1Cents)}</dd>
+              <dd className="text-right text-slate-300">{money(r.lowY1Cents, r.currency)}</dd>
               <dt>Above ATL</dt>
-              <dd className="text-right text-slate-300">{aboveLow === null ? "—" : aboveLow <= 0 ? "at the low" : `+${usd(aboveLow)}`}</dd>
+              <dd className="text-right text-slate-300">{aboveLow === null ? "—" : aboveLow <= 0 ? "at the low" : `+${money(aboveLow, r.currency)}`}</dd>
             </dl>
             <a
               href={r.url!}

@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { sessionCookie } from "@/lib/session";
 import { verifySteamLogin } from "@/lib/steam-login";
 import { syncWishlist } from "@/lib/sync";
+import { visitorCountry } from "@/lib/country";
 
 // Steam sends the user back here after they sign in.
 export async function GET(req: NextRequest) {
@@ -15,7 +16,7 @@ export async function GET(req: NextRequest) {
   // Import the wishlist right away so the dashboard isn't empty. Mostly
   // cached after the first time, so a returning user costs ~1 request.
   try {
-    await syncWishlist(steamid);
+    await syncWishlist(steamid, { country: await visitorCountry() });
   } catch {
     home.searchParams.set("error", "sync");
   }

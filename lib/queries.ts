@@ -1,4 +1,5 @@
 import { db } from "./db";
+import type { Sub } from "./itad";
 
 export type DealStatus = "free" | "atl" | "near" | "sale" | "full" | "none";
 
@@ -8,6 +9,8 @@ export type WishlistRow = {
   image: string;
   priority: number;
   itadId: string | null;
+  // Amounts are in the minor unit of `currency` (cents for USD, yen for JPY).
+  currency: string | null;
   priceCents: number | null;
   regularCents: number | null;
   cut: number;
@@ -15,6 +18,7 @@ export type WishlistRow = {
   url: string | null;
   lowAllCents: number | null;
   lowY1Cents: number | null;
+  subs: Sub[];
   status: DealStatus;
 };
 
@@ -33,19 +37,23 @@ export function dealStatus(price: number | null, cut: number, lowAll: number | n
 
 const RANK: Record<DealStatus, number> = { free: 0, atl: 1, near: 2, sale: 3, full: 4, none: 5 };
 
-export async function getWishlistRows(steamid: string): Promise<WishlistRow[]> {
+/** The user's wishlist, priced for the country they last synced from. */
+export async function getWishlistRows(steamid: string): Promise<{ country: string; rows: WishlistRow[] }> {
   const conn = await db();
+  const user = await conn.execute({ sql: "SELECT country FROM users WHERE steamid = ?", args: [steamid] });
+  const country = user.rows[0] ? String(user.rows[0].country) : "US";
   const res = await conn.execute({
     sql: `SELECT g.appid, g.title, g.image, g.itad_id, w.priority,
-                 p.price_cents, p.regular_cents, p.cut, p.shop, p.low_all_cents, p.low_y1_cents,
-                 COALESCE(l.store_url, p.url) AS url
+                 p.currency, p.price_cents, p.regular_cents, p.cut, p.shop, p.low_all_cents, p.low_y1_cents,
+                 COALESCE(l.store_url, p.url) AS url, s.subs
           FROM wishlist w
           JOIN games g ON g.appid = w.appid
-          LEFT JOIN price_points p ON p.itad_id = g.itad_id
-            AND p.taken_at = (SELECT MAX(taken_at) FROM price_points WHERE itad_id = g.itad_id)
+          LEFT JOIN prices p ON p.itad_id = g.itad_id AND p.country = ?
+            AND p.taken_at = (SELECT MAX(taken_at) FROM prices WHERE itad_id = g.itad_id AND country = p.country)
           LEFT JOIN store_links l ON l.itad_url = p.url
+          LEFT JOIN subs s ON s.itad_id = g.itad_id AND s.country = ?
           WHERE w.steamid = ?`,
-    args: [steamid],
+    args: [country, country, steamid],
   });
 
   const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
@@ -59,6 +67,7 @@ export async function getWishlistRows(steamid: string): Promise<WishlistRow[]> {
       image: String(r.image),
       priority: Number(r.priority),
       itadId: r.itad_id === null ? null : String(r.itad_id),
+      currency: r.currency === null ? null : String(r.currency),
       priceCents,
       regularCents: num(r.regular_cents),
       cut,
@@ -66,11 +75,13 @@ export async function getWishlistRows(steamid: string): Promise<WishlistRow[]> {
       url: r.url === null ? null : String(r.url),
       lowAllCents,
       lowY1Cents: num(r.low_y1_cents),
+      subs: r.subs === null ? [] : (JSON.parse(String(r.subs)) as Sub[]),
       status: dealStatus(priceCents, cut, lowAllCents),
     };
   });
 
-  return rows.sort((a, b) => RANK[a.status] - RANK[b.status] || b.cut - a.cut || a.priority - b.priority);
+  rows.sort((a, b) => RANK[a.status] - RANK[b.status] || b.cut - a.cut || a.priority - b.priority);
+  return { country, rows };
 }
 
 export type LastSync = {

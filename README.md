@@ -4,13 +4,16 @@ Watches your Steam wishlist across ~30 stores and flags any game at or near its 
 
 Sign in with Steam (or paste a profile link), and Steam Deal Sniper imports your wishlist, finds the cheapest current price for every game across Steam, GOG, Fanatical, Humble, Green Man Gaming and more, and sorts the list so the best deals come first: 🎁 free, 🔥 at the all-time low, near the low (within 15%), then everything else on sale.
 
+- **Your country's prices.** Prices, stores and currency follow where you are (from Vercel's IP country header), so a visitor in the UK sees pounds and UK stores. Countries IsThereAnyDeal doesn't cover fall back to US prices.
+- **Subscriptions.** Games included in Game Pass, EA Play and other subscriptions are flagged (with the date they leave, when known), since for a subscriber that beats any sale. A filter shows just those.
+
 ## Making few API calls
 
 The point of the project is to stay fast and cheap on API calls as the wishlist grows:
 
-- **Batching.** Prices come from IsThereAnyDeal's batch endpoint, 200 games per request, so a 500-game wishlist needs 3 price requests, not 500.
+- **Batching.** Prices and subscriptions come from IsThereAnyDeal's batch endpoints, 200 games per request, so a 500-game wishlist needs 3 price requests, not 500.
 - **Caching what never changes.** Game names, art and the Steam → IsThereAnyDeal ID mapping are fetched once and stored. Games IsThereAnyDeal doesn't know are re-checked weekly.
-- **Caching what changes slowly.** Prices are re-checked at most every 6 hours unless you force a reload.
+- **Caching what changes slowly.** Prices and subscriptions are re-checked at most every 6 hours per country unless you force a reload.
 - **Storing only changes.** A new price row is written only when the price actually moves, so a week at the same price is one row, not seven.
 - **Retries that back off.** Rate-limited or failed requests wait (honoring `Retry-After`, otherwise exponential backoff with jitter) instead of failing the sync.
 - **Per-sync accounting.** Every sync records how many requests it made to each API, shown on the dashboard. A repeat sync of a cached wishlist costs one request.

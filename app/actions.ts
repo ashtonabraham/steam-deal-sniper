@@ -7,6 +7,7 @@ import { ApiStats } from "@/lib/http";
 import { endSession, getSession, sessionCookie } from "@/lib/session";
 import { resolveSteamId } from "@/lib/steam";
 import { syncWishlist } from "@/lib/sync";
+import { visitorCountry } from "@/lib/country";
 
 export type ActionState = { error?: string; message?: string };
 
@@ -14,7 +15,7 @@ export type ActionState = { error?: string; message?: string };
 export async function submitProfileLink(_: ActionState, form: FormData): Promise<ActionState> {
   try {
     const steamid = await resolveSteamId(String(form.get("profile") ?? ""), new ApiStats());
-    const result = await syncWishlist(steamid);
+    const result = await syncWishlist(steamid, { country: await visitorCountry() });
     if (result.wishlist === 0) {
       return { error: "That wishlist came back empty. Is it public? (Steam → Privacy → Game details: Public)" };
     }
@@ -30,7 +31,10 @@ export async function syncNow(_: ActionState, form: FormData): Promise<ActionSta
   const session = await getSession();
   if (!session) return { error: "Sign in first." };
   try {
-    const r = await syncWishlist(session.steamid, { force: form.get("force") === "1" });
+    const r = await syncWishlist(session.steamid, {
+      force: form.get("force") === "1",
+      country: await visitorCountry(),
+    });
     revalidatePath("/");
     return { message: `${r.requests} API calls · ${r.priced} priced · ${r.skipped} cached · ${r.changed} changed` };
   } catch (e) {

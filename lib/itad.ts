@@ -6,10 +6,13 @@ const STEAM_SHOP_ID = 61;
 // 1,000 without complaint, so 500 leaves headroom.
 const PRICES_BATCH = 200;
 const LOOKUP_BATCH = 500;
+const SUBS_BATCH = 200; // the endpoint's limit
 
-type Money = { amountInt: number };
+// amountInt is in the currency's minor unit: cents for USD, whole yen for JPY.
+type Money = { amountInt: number; currency: string };
 
 export type PriceInfo = {
+  currency: string;
   priceCents: number;
   regularCents: number;
   cut: number;
@@ -45,7 +48,7 @@ export async function lookupSteamApps(appids: number[], stats: ApiStats): Promis
  * Cheapest current deal across every store ITAD tracks, plus historical lows.
  * Games with no current listing (unreleased, delisted) are absent from the map.
  */
-export async function getPrices(itadIds: string[], stats: ApiStats): Promise<Map<string, PriceInfo>> {
+export async function getPrices(itadIds: string[], country: string, stats: ApiStats): Promise<Map<string, PriceInfo>> {
   type Deal = { shop: { name: string }; price: Money; regular: Money; cut: number; url: string };
   type Entry = { id: string; historyLow: { all?: Money; y1?: Money; m3?: Money }; deals: Deal[] };
 
@@ -53,7 +56,7 @@ export async function getPrices(itadIds: string[], stats: ApiStats): Promise<Map
   for (const ids of chunk(itadIds, PRICES_BATCH)) {
     const data = await fetchJson<Entry[]>(
       "itad-prices",
-      `${ITAD_API}/games/prices/v3?key=${key()}&country=US`,
+      `${ITAD_API}/games/prices/v3?key=${key()}&country=${country}`,
       stats,
       { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(ids) },
     );
@@ -64,6 +67,7 @@ export async function getPrices(itadIds: string[], stats: ApiStats): Promise<Map
       );
       if (!best) continue;
       out.set(entry.id, {
+        currency: best.price.currency,
         priceCents: best.price.amountInt,
         regularCents: best.regular.amountInt,
         cut: best.cut,
@@ -73,6 +77,26 @@ export async function getPrices(itadIds: string[], stats: ApiStats): Promise<Map
         lowY1Cents: entry.historyLow.y1?.amountInt ?? null,
         lowM3Cents: entry.historyLow.m3?.amountInt ?? null,
       });
+    }
+  }
+  return out;
+}
+
+export type Sub = { name: string; leaving: string | null };
+
+/** Subscriptions each game is in (Game Pass, EA Play, ...). Games in none are absent. */
+export async function getSubs(itadIds: string[], country: string, stats: ApiStats): Promise<Map<string, Sub[]>> {
+  type Entry = { id: string; subs: { name: string; leaving: string | null }[] };
+  const out = new Map<string, Sub[]>();
+  for (const ids of chunk(itadIds, SUBS_BATCH)) {
+    const data = await fetchJson<Entry[]>(
+      "itad-subs",
+      `${ITAD_API}/games/subs/v1?key=${key()}&country=${country}`,
+      stats,
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(ids) },
+    );
+    for (const entry of data) {
+      if (entry.subs.length) out.set(entry.id, entry.subs.map((s) => ({ name: s.name, leaving: s.leaving })));
     }
   }
   return out;
