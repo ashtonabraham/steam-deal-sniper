@@ -33,18 +33,25 @@ export async function verifySteamLogin(query: URLSearchParams, origin: string): 
   if (!steamid || query.get("openid.identity") !== claimed) return null;
 
   // Ask Steam whether it really signed this. It also rejects reused nonces.
-  const body = new URLSearchParams();
-  for (const [k, v] of query) if (k.startsWith("openid.")) body.set(k, v);
-  body.set("openid.mode", "check_authentication");
+  const params = new URLSearchParams();
+  for (const [k, v] of query) if (k.startsWith("openid.")) params.set(k, v);
+  params.set("openid.mode", "check_authentication");
 
-  const res = await fetch(STEAM_OPENID, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body,
-    signal: AbortSignal.timeout(15_000),
-    cache: "no-store",
-  });
-  const text = await res.text();
-  const valid = text.split("\n").some((line) => line.trim() === "is_valid:true");
-  return res.ok && valid ? steamid : null;
+  // Steam's endpoint often stalls on POST for 30s or more, while the same
+  // check sent as GET answers in well under a second. Ask with GET, with a
+  // short timeout, and try once more before giving up.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(`${STEAM_OPENID}?${params}`, {
+        signal: AbortSignal.timeout(6_000),
+        cache: "no-store",
+      });
+      const text = await res.text();
+      const valid = text.split("\n").some((line) => line.trim() === "is_valid:true");
+      return res.ok && valid ? steamid : null;
+    } catch {
+      // Timed out or the connection failed: retry.
+    }
+  }
+  return null;
 }
