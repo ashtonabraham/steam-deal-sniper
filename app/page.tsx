@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { getSession } from "@/lib/session";
 import { signOut } from "./actions";
-import { ProfileLinkForm, SyncButtons } from "./forms";
+import { AlertsForm, ProfileLinkForm, SyncButtons } from "./forms";
+import { getAlertSettings, type AlertSettings } from "@/lib/alerts";
 import { getLastSync, getWishlistRows, type DealStatus, type LastSync, type WishlistRow } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
@@ -47,7 +48,8 @@ const ERRORS: Record<string, string> = {
 };
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ filter?: string; error?: string }> }) {
-  const steamid = (await getSession())?.steamid;
+  const session = await getSession();
+  const steamid = session?.steamid;
   const { filter = "all", error } = await searchParams;
   const errorText = error ? ERRORS[error] : undefined;
 
@@ -85,7 +87,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ f
   }
 
   const active = FILTERS.find((f) => f.key === filter) ?? FILTERS[0];
-  const [{ country, rows }, lastSync] = await Promise.all([getWishlistRows(steamid), getLastSync(steamid)]);
+  const [{ country, rows }, lastSync, alerts] = await Promise.all([
+    getWishlistRows(steamid),
+    getLastSync(steamid),
+    getAlertSettings(steamid),
+  ]);
   const shown = rows.filter(active.match);
   const count = (key: string) => rows.filter(FILTERS.find((f) => f.key === key)!.match).length;
   const currency = rows.find((r) => r.currency)?.currency;
@@ -116,6 +122,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ f
       )}
 
       {lastSync && <SyncStats s={lastSync} />}
+
+      <Alerts settings={alerts} verified={session!.verified} />
 
       <nav className="mb-6 flex flex-wrap gap-2">
         {FILTERS.map((f) => (
@@ -243,5 +251,42 @@ function SyncStats({ s }: { s: LastSync }) {
           .join(" · ")}
       </p>
     </section>
+  );
+}
+
+function Alerts({ settings, verified }: { settings: AlertSettings; verified: boolean }) {
+  return (
+    <details className="mb-6 rounded-xl border border-slate-800 bg-slate-900/40 px-4 py-3 text-sm">
+      <summary className="cursor-pointer">
+        🔔 Daily Discord alerts{" "}
+        <span className={settings ? "text-emerald-300" : "text-slate-500"}>
+          {settings ? `· on (webhook …${settings.webhookTail})` : "· off"}
+        </span>
+      </summary>
+      <div className="mt-3 flex flex-col gap-3">
+        <p className="text-slate-400">
+          Once a day, Steam Deal Sniper checks your wishlist and posts in Discord when a game hits its all-time low or
+          goes free. Lows already on your list when you turn this on aren&apos;t announced.
+        </p>
+        {verified ? (
+          <>
+            <ol className="list-decimal space-y-0.5 pl-5 text-xs text-slate-500">
+              <li>In Discord, open the server and channel you want alerts in (your own server is fine).</li>
+              <li>Edit Channel → Integrations → Webhooks → New Webhook → Copy Webhook URL.</li>
+              <li>Paste it here. You&apos;ll get a test message right away.</li>
+            </ol>
+            <AlertsForm on={!!settings} />
+          </>
+        ) : (
+          <p className="text-slate-400">
+            You opened this with a profile link. To turn on alerts,{" "}
+            <a href="/auth/steam" className="text-sky-400 underline decoration-sky-800 hover:text-sky-300">
+              sign in with Steam
+            </a>{" "}
+            so we know the account is yours.
+          </p>
+        )}
+      </div>
+    </details>
   );
 }

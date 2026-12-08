@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { syncNow, submitProfileLink, type ActionState } from "./actions";
+import { saveAlerts, stopAlerts, syncNow, submitProfileLink, type ActionState } from "./actions";
 
 const initial: ActionState = {};
 
@@ -70,6 +70,39 @@ export function SyncButtons() {
       </form>
       {state.error && <p className="text-xs text-rose-400">{state.error}</p>}
       {state.message && <p className="text-xs text-slate-400">{state.message}</p>}
+    </div>
+  );
+}
+
+export function AlertsForm({ on }: { on: boolean }) {
+  const [state, action, pending] = useActionState(saveAlerts, initial);
+  return (
+    <div className="flex flex-col gap-2">
+      <form action={action} className="flex flex-wrap gap-2">
+        <input
+          name="webhook"
+          type="url"
+          required
+          placeholder="https://discord.com/api/webhooks/…"
+          aria-label="Discord webhook link"
+          className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm outline-none focus:border-sky-500"
+        />
+        <button
+          disabled={pending}
+          className="rounded-lg bg-sky-600 px-3 py-2 text-sm font-medium hover:bg-sky-500 disabled:opacity-50"
+        >
+          {pending ? "Testing…" : on ? "Change" : "Turn on"}
+        </button>
+      </form>
+      {on && (
+        <form action={stopAlerts}>
+          <button className="text-xs text-slate-400 underline decoration-slate-600 hover:text-slate-200">
+            Turn alerts off
+          </button>
+        </form>
+      )}
+      {state.error && <p className="text-sm text-rose-400">{state.error}</p>}
+      {state.message && <p className="text-sm text-emerald-300">{state.message}</p>}
     </div>
   );
 }

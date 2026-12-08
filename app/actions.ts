@@ -8,6 +8,7 @@ import { endSession, getSession, sessionCookie } from "@/lib/session";
 import { resolveSteamId } from "@/lib/steam";
 import { syncWishlist } from "@/lib/sync";
 import { visitorCountry } from "@/lib/country";
+import { disableAlerts, enableAlerts } from "@/lib/alerts";
 
 export type ActionState = { error?: string; message?: string };
 
@@ -45,4 +46,25 @@ export async function syncNow(_: ActionState, form: FormData): Promise<ActionSta
 export async function signOut() {
   await endSession();
   redirect("/");
+}
+
+// Alerts post to a channel of the user's choosing, so only someone who proved
+// they own the Steam account (signed in through Steam) can set them.
+export async function saveAlerts(_: ActionState, form: FormData): Promise<ActionState> {
+  const session = await getSession();
+  if (!session?.verified) return { error: "Sign in with Steam to turn on alerts." };
+  try {
+    await enableAlerts(session.steamid, String(form.get("webhook") ?? ""));
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+  revalidatePath("/");
+  return { message: "Alerts are on. Check Discord for a test message." };
+}
+
+export async function stopAlerts() {
+  const session = await getSession();
+  if (!session?.verified) return;
+  await disableAlerts(session.steamid);
+  revalidatePath("/");
 }

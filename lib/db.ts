@@ -67,6 +67,27 @@ CREATE TABLE IF NOT EXISTS users (
   country TEXT NOT NULL
 );
 
+-- Daily Discord alerts. One webhook per user; only users signed in through
+-- Steam can set one. last_run_at orders the daily job so anyone skipped for
+-- time goes first next day.
+CREATE TABLE IF NOT EXISTS alerts (
+  steamid     TEXT    PRIMARY KEY,
+  webhook     TEXT    NOT NULL,
+  created_at  INTEGER NOT NULL,
+  last_run_at INTEGER
+);
+
+-- The low each user was last told about, per game, so the same low isn't
+-- announced every day. Amounts in the currency's minor unit.
+CREATE TABLE IF NOT EXISTS alerts_sent (
+  steamid     TEXT    NOT NULL,
+  itad_id     TEXT    NOT NULL,
+  currency    TEXT    NOT NULL,
+  price_cents INTEGER NOT NULL,
+  sent_at     INTEGER NOT NULL,
+  PRIMARY KEY (steamid, itad_id)
+);
+
 -- ITAD deal link → the store page it ends up on, resolved once. store_url is
 -- NULL when the chain dead-ended on a tracker; those retry after a week.
 CREATE TABLE IF NOT EXISTS store_links (

@@ -6,6 +6,7 @@ Sign in with Steam (or paste a profile link), and Steam Deal Sniper imports your
 
 - **Your country's prices.** Prices, stores and currency follow where you are (from Vercel's IP country header), so a visitor in the UK sees pounds and UK stores. Countries IsThereAnyDeal doesn't cover fall back to US prices.
 - **Subscriptions.** Games included in Game Pass, EA Play and other subscriptions are flagged (with the date they leave, when known), since for a subscriber that beats any sale. A filter shows just those.
+- **Daily Discord alerts.** Paste a Discord webhook and, once a day, the app re-syncs your wishlist and posts the games that newly hit their all-time low or went free. Each low is announced once (again only if it drops further, or after a month). Only accounts signed in through Steam can turn this on, and only real Discord webhook links are accepted.
 
 ## Making few API calls
 
@@ -31,5 +32,7 @@ cp .env.example .env.local   # then fill in the values
 npm install
 npm run dev
 ```
+
+The daily alerts run as a Vercel Cron job (`vercel.json`, `app/api/cron/alerts`). Set `CRON_SECRET` in Vercel and it sends that secret with each run; the route refuses requests without it. To try it locally: `curl -H "Authorization: Bearer $CRON_SECRET" localhost:3000/api/cron/alerts`.
 
 You need a free IsThereAnyDeal API key from [isthereanydeal.com/apps](https://isthereanydeal.com/apps/my/) and a random `SESSION_SECRET` (`openssl rand -base64 32`). Your Steam profile's **Game details** must be public for the wishlist to be readable.
