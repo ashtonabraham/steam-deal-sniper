@@ -25,6 +25,22 @@ Store links are resolved server-side once per deal, skipping the affiliate redir
 
 Next.js (App Router, server actions) · TypeScript · Tailwind CSS · SQLite locally / Turso in production · Steam Web API · Steam OpenID sign-in · IsThereAnyDeal API
 
+## Tests
+
+```sh
+npm test            # 85 tests, offline, under a second
+npm run typecheck
+```
+
+The tests never touch the network or a real database: `test/fake-web.ts` stands in for Steam, IsThereAnyDeal, the store links and Discord, and each test file gets an in-memory database. They cover:
+
+- **Sign-in security:** forged or replayed Steam assertions, edited session cookies, and a profile-link session upgraded to a Steam one are all rejected.
+- **API cost:** a full sync makes one request per API (batched), a repeat sync within 6 hours makes one request, and new wishlist games are the only ones looked up.
+- **Behaviour:** deal ranking, per-country prices and currencies, the US fallback, store-link cleanup, retries and Retry-After.
+- **Alerts:** only real Discord webhooks are accepted, each low is announced once, mentions are disabled, and a deleted webhook turns alerts off.
+
+GitHub Actions runs the type check and the tests on every push and pull request (`.github/workflows/ci.yml`).
+
 ## Running it locally
 
 ```sh

@@ -1,0 +1,31 @@
+name: CI
+
+# Type-checks and runs the tests on every push to main and every pull
+# request. The tests are offline (fake Steam, IsThereAnyDeal and Discord, an
+# in-memory database), so no secrets are needed. Deploys stay with Vercel.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Typecheck and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test

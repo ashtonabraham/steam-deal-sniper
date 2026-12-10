@@ -4,6 +4,7 @@
 
 import { db } from "./db";
 import { getWishlistRows, type WishlistRow } from "./queries";
+import { formatMoney as money } from "./money";
 import { syncWishlist } from "./sync";
 
 // Only real Discord webhooks: the server posts to this URL, so it must never
@@ -28,9 +29,15 @@ export async function getAlertSettings(steamid: string): Promise<AlertSettings> 
 }
 
 /** Checks the webhook with a test message, then saves it. Lows already showing aren't re-announced. */
+/** The webhook URL to post to, or null if `input` isn't a Discord webhook link. */
+export function parseWebhook(input: string): string | null {
+  const webhook = input.trim().replace(/^https:\/\/discordapp\.com\//, "https://discord.com/");
+  return WEBHOOK.test(webhook) ? webhook : null;
+}
+
 export async function enableAlerts(steamid: string, input: string): Promise<void> {
-  const webhook = input.trim().replace(/^https:\/\/discordapp\.com/, "https://discord.com");
-  if (!WEBHOOK.test(webhook)) {
+  const webhook = parseWebhook(input);
+  if (!webhook) {
     throw new Error("That isn't a Discord webhook link. It should start with https://discord.com/api/webhooks/");
   }
   const sent = await postToDiscord(webhook, {
@@ -120,16 +127,30 @@ async function newLows(steamid: string, rows: WishlistRow[]): Promise<WishlistRo
     sql: "SELECT itad_id, currency, price_cents, sent_at FROM alerts_sent WHERE steamid = ?",
     args: [steamid],
   });
-  const sent = new Map(res.rows.map((r) => [String(r.itad_id), r]));
-  return candidates.filter((r) => {
-    const prev = sent.get(r.itadId!);
-    return (
-      !prev ||
-      prev.currency !== r.currency ||
-      r.priceCents! < Number(prev.price_cents) ||
-      now() - Number(prev.sent_at) >= REMIND_SECS
-    );
-  });
+  const sent = new Map(
+    res.rows.map((r) => [
+      String(r.itad_id),
+      { currency: String(r.currency), priceCents: Number(r.price_cents), sentAt: Number(r.sent_at) },
+    ]),
+  );
+  const t = now();
+  return candidates.filter((r) => shouldAlert(r, sent.get(r.itadId!), t));
+}
+
+export type SentAlert = { currency: string; priceCents: number; sentAt: number };
+
+/** Whether a low is worth a message, given the last one sent for that game (if any). */
+export function shouldAlert(
+  low: { currency: string | null; priceCents: number | null },
+  prev: SentAlert | undefined,
+  nowSecs: number,
+): boolean {
+  return (
+    !prev ||
+    prev.currency !== low.currency ||
+    low.priceCents! < prev.priceCents ||
+    nowSecs - prev.sentAt >= REMIND_SECS
+  );
 }
 
 const recordSent = (steamid: string, r: WishlistRow) => ({
@@ -138,12 +159,6 @@ const recordSent = (steamid: string, r: WishlistRow) => ({
           price_cents = excluded.price_cents, sent_at = excluded.sent_at`,
   args: [steamid, r.itadId!, r.currency!, r.priceCents!, now()],
 });
-
-function money(minor: number, currency: string): string {
-  if (minor === 0) return "Free";
-  const fmt = new Intl.NumberFormat("en", { style: "currency", currency });
-  return fmt.format(minor / 10 ** (fmt.resolvedOptions().maximumFractionDigits ?? 2));
-}
 
 /** One message per 10 games (Discord's embed limit). */
 async function sendLows(webhook: string, games: WishlistRow[]): Promise<"ok" | "gone"> {

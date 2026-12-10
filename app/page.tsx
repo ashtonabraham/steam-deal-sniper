@@ -3,6 +3,7 @@ import { getSession } from "@/lib/session";
 import { signOut } from "./actions";
 import { AlertsForm, ProfileLinkForm, SyncButton } from "./forms";
 import { ModalButton } from "./modal";
+import { formatMoney as money } from "@/lib/money";
 import { getAlertSettings, type AlertSettings } from "@/lib/alerts";
 import {
   getLastSync,
@@ -32,14 +33,6 @@ const BADGE: Record<DealStatus, { text: string; cls: string } | null> = {
   full: null,
   none: { text: "No price yet", cls: "bg-slate-500/15 text-slate-400 ring-slate-500/40" },
 };
-
-/** Formats an amount in the currency's minor unit (cents, or whole yen for JPY). */
-function money(minor: number | null, currency: string | null): string {
-  if (minor === null || currency === null) return "—";
-  if (minor === 0) return "Free";
-  const fmt = new Intl.NumberFormat("en", { style: "currency", currency });
-  return fmt.format(minor / 10 ** (fmt.resolvedOptions().maximumFractionDigits ?? 2));
-}
 
 function countryName(code: string): string {
   try {
