@@ -4,7 +4,7 @@ import { useRef, type ReactNode } from "react";
 
 /**
  * A header button that opens a window over the page. The window closes with
- * its Back button, the Esc key, or a click outside it.
+ * its X button, the Esc key, or a click outside it.
  */
 export function ModalButton({
   label,
@@ -33,15 +33,19 @@ export function ModalButton({
         onClick={(e) => e.target === dialog.current && close()}
         className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-2xl border border-slate-700 bg-slate-900 p-0 text-slate-100 shadow-2xl backdrop:bg-black/70 backdrop:backdrop-blur-sm"
       >
-        <div className="flex items-center gap-3 border-b border-slate-800 px-4 py-3">
+        <div className="flex items-center justify-between gap-3 border-b border-slate-800 py-3 pl-5 pr-3">
+          <h2 className="font-semibold">{title}</h2>
           <button
             type="button"
             onClick={close}
-            className="rounded-lg px-2 py-1 text-sm text-slate-300 hover:bg-slate-800 hover:text-white"
+            aria-label="Close"
+            title="Close"
+            className="flex size-8 items-center justify-center rounded-lg text-slate-400 outline-none hover:bg-slate-800 hover:text-white focus-visible:ring-2 focus-visible:ring-sky-500"
           >
-            ← Back
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden className="size-5">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
           </button>
-          <h2 className="font-semibold">{title}</h2>
         </div>
         <div className="max-h-[75vh] overflow-y-auto p-5">{children}</div>
       </dialog>
