@@ -196,7 +196,13 @@ async function refreshPrices(steamid: string, country: string, force: boolean, s
     changed++;
     writes.push({
       sql: `INSERT INTO prices (itad_id, country, taken_at, currency, price_cents, regular_cents, cut, shop, url,
-              low_all_cents, low_y1_cents, low_m3_cents) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              low_all_cents, low_y1_cents, low_m3_cents) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            -- Two syncs in the same second (the daily job and a click on
+            -- Sync) can both record a change: the later one wins.
+            ON CONFLICT (itad_id, country, taken_at) DO UPDATE SET currency = excluded.currency,
+              price_cents = excluded.price_cents, regular_cents = excluded.regular_cents, cut = excluded.cut,
+              shop = excluded.shop, url = excluded.url, low_all_cents = excluded.low_all_cents,
+              low_y1_cents = excluded.low_y1_cents, low_m3_cents = excluded.low_m3_cents`,
       args: [id, country, t, p.currency, p.priceCents, p.regularCents, p.cut, p.shop, p.url,
         p.lowAllCents, p.lowY1Cents, p.lowM3Cents],
     });
