@@ -35,24 +35,14 @@ export function ProfileLinkForm() {
   );
 }
 
-export function SyncButtons() {
+export function SyncButton() {
   const [state, action, pending] = useActionState(syncNow, initial);
   return (
     <div className="flex flex-col items-end gap-1">
-      <form action={action} className="flex gap-2">
+      <form action={action}>
         <button
           disabled={pending}
-          className="rounded-lg bg-sky-600 px-3 py-1.5 text-sm font-medium hover:bg-sky-500 disabled:opacity-50"
-        >
-          {pending ? "Syncing…" : "Sync"}
-        </button>
-        <button
-          name="force"
-          value="1"
-          disabled={pending}
-          title="Reload every price now, ignoring the 6-hour cache"
-          aria-label="Reload all prices"
-          className="rounded-lg border border-slate-700 px-2 py-1.5 hover:border-slate-500 disabled:opacity-50"
+          className="flex h-9 items-center gap-2 rounded-lg bg-sky-600 px-3 text-sm font-medium hover:bg-sky-500 disabled:opacity-50"
         >
           <svg
             viewBox="0 0 24 24"
@@ -61,14 +51,16 @@ export function SyncButtons() {
             strokeWidth="2"
             strokeLinecap="round"
             strokeLinejoin="round"
+            aria-hidden
             className={`size-4 ${pending ? "animate-spin" : ""}`}
           >
             <path d="M21 12a9 9 0 1 1-2.64-6.36" />
             <path d="M21 3v6h-6" />
           </svg>
+          {pending ? "Syncing…" : "Sync"}
         </button>
       </form>
-      {state.error && <p className="text-xs text-rose-400">{state.error}</p>}
+      {state.error && <p className="max-w-xs text-right text-xs text-rose-400">{state.error}</p>}
       {state.message && <p className="text-xs text-slate-400">{state.message}</p>}
     </div>
   );

@@ -14,7 +14,7 @@ The point of the project is to stay fast and cheap on API calls as the wishlist 
 
 - **Batching.** Prices and subscriptions come from IsThereAnyDeal's batch endpoints, 200 games per request, so a 500-game wishlist needs 3 price requests, not 500.
 - **Caching what never changes.** Game names, art and the Steam → IsThereAnyDeal ID mapping are fetched once and stored. Games IsThereAnyDeal doesn't know are re-checked weekly.
-- **Caching what changes slowly.** Prices and subscriptions are re-checked at most every 6 hours per country unless you force a reload.
+- **Caching what changes slowly.** Prices and subscriptions are re-checked at most every 6 hours per country; Sync uses the cache for anything newer.
 - **Storing only changes.** A new price row is written only when the price actually moves, so a week at the same price is one row, not seven.
 - **Retries that back off.** Rate-limited or failed requests wait (honoring `Retry-After`, otherwise exponential backoff with jitter) instead of failing the sync.
 - **Per-sync accounting.** Every sync records how many requests it made to each API, shown on the dashboard. A repeat sync of a cached wishlist costs one request.

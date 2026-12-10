@@ -41,6 +41,29 @@ export async function resolveSteamId(input: string, stats: ApiStats): Promise<st
   return id;
 }
 
+export type Profile = { name: string; avatar: string };
+
+/**
+ * Display name and avatar from the public profile page's XML (no API key
+ * needed). Returns null rather than failing: it's only decoration.
+ */
+export async function getProfile(steamid: string, stats: ApiStats): Promise<Profile | null> {
+  stats.count("steam-community");
+  try {
+    const res = await fetch(`https://steamcommunity.com/profiles/${steamid}/?xml=1`, {
+      signal: AbortSignal.timeout(8_000),
+      cache: "no-store",
+    });
+    const xml = await res.text();
+    const field = (tag: string) => xml.match(new RegExp(`<${tag}><!\\[CDATA\\[([^\\]]*)\\]\\]></${tag}>`))?.[1]?.trim();
+    const avatar = field("avatarFull") ?? field("avatarMedium");
+    if (!avatar?.startsWith("https://")) return null;
+    return { name: field("steamID") || "Steam user", avatar };
+  } catch {
+    return null;
+  }
+}
+
 export async function getWishlist(steamid: string, stats: ApiStats): Promise<WishlistItem[]> {
   type Res = { response: { items?: { appid: number; priority: number; date_added: number }[] } };
   const data = await fetchJson<Res>(

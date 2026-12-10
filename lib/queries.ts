@@ -114,3 +114,12 @@ export async function getLastSync(steamid: string): Promise<LastSync | null> {
     changed: Number(r.changed),
   };
 }
+
+export type ProfileInfo = { name: string; avatar: string } | null;
+
+export async function getProfileInfo(steamid: string): Promise<ProfileInfo> {
+  const conn = await db();
+  const res = await conn.execute({ sql: "SELECT name, avatar FROM profiles WHERE steamid = ?", args: [steamid] });
+  const r = res.rows[0];
+  return r ? { name: String(r.name), avatar: String(r.avatar) } : null;
+}

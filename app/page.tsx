@@ -1,9 +1,18 @@
 import Link from "next/link";
 import { getSession } from "@/lib/session";
 import { signOut } from "./actions";
-import { AlertsForm, ProfileLinkForm, SyncButtons } from "./forms";
+import { AlertsForm, ProfileLinkForm, SyncButton } from "./forms";
+import { ModalButton } from "./modal";
 import { getAlertSettings, type AlertSettings } from "@/lib/alerts";
-import { getLastSync, getWishlistRows, type DealStatus, type LastSync, type WishlistRow } from "@/lib/queries";
+import {
+  getLastSync,
+  getProfileInfo,
+  getWishlistRows,
+  type DealStatus,
+  type LastSync,
+  type ProfileInfo,
+  type WishlistRow,
+} from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
@@ -87,11 +96,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ f
   }
 
   const active = FILTERS.find((f) => f.key === filter) ?? FILTERS[0];
-  const [{ country, rows }, lastSync, alerts] = await Promise.all([
+  const [{ country, rows }, lastSync, alerts, profile] = await Promise.all([
     getWishlistRows(steamid),
     getLastSync(steamid),
     getAlertSettings(steamid),
+    getProfileInfo(steamid),
   ]);
+  const verified = session!.verified;
   const shown = rows.filter(active.match);
   const count = (key: string) => rows.filter(FILTERS.find((f) => f.key === key)!.match).length;
   const currency = rows.find((r) => r.currency)?.currency;
@@ -103,13 +114,36 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ f
           <h1 className="text-2xl font-bold">Steam Deal Sniper</h1>
           <div className="text-sm text-slate-400">
             {rows.length} wishlisted games · prices for {countryName(country)}
-            {currency ? ` (${currency})` : ""} ·{" "}
-            <form action={signOut} className="inline">
-              <button className="underline decoration-slate-600 hover:text-slate-200">sign out</button>
-            </form>
+            {currency ? ` (${currency})` : ""}
           </div>
         </div>
-        <SyncButtons />
+        <div className="flex items-start gap-2">
+          <SyncButton />
+          <ModalButton
+            label={alerts ? "Alerts (on)" : "Alerts"}
+            title="Daily Discord alerts"
+            buttonClass="relative flex size-9 items-center justify-center rounded-lg border border-slate-700 hover:border-slate-500"
+            button={
+              <>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="size-4">
+                  <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+                  <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+                </svg>
+                {alerts && <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-emerald-400" />}
+              </>
+            }
+          >
+            <AlertsPanel settings={alerts} verified={verified} />
+          </ModalButton>
+          <ModalButton
+            label="Account"
+            title="Account"
+            buttonClass="size-9 overflow-hidden rounded-full ring-2 ring-slate-700 hover:ring-slate-500"
+            button={<Avatar profile={profile} />}
+          >
+            <AccountPanel steamid={steamid} profile={profile} verified={verified} />
+          </ModalButton>
+        </div>
       </header>
 
       {errorText && <p className="mb-6 text-sm text-rose-400">{errorText}</p>}
@@ -123,7 +157,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ f
 
       {lastSync && <SyncStats s={lastSync} />}
 
-      <Alerts settings={alerts} verified={session!.verified} />
 
       <nav className="mb-6 flex flex-wrap gap-2">
         {FILTERS.map((f) => (
@@ -254,39 +287,93 @@ function SyncStats({ s }: { s: LastSync }) {
   );
 }
 
-function Alerts({ settings, verified }: { settings: AlertSettings; verified: boolean }) {
+function AlertsPanel({ settings, verified }: { settings: AlertSettings; verified: boolean }) {
   return (
-    <details className="mb-6 rounded-xl border border-slate-800 bg-slate-900/40 px-4 py-3 text-sm">
-      <summary className="cursor-pointer">
-        🔔 Daily Discord alerts{" "}
-        <span className={settings ? "text-emerald-300" : "text-slate-500"}>
-          {settings ? `· on (webhook …${settings.webhookTail})` : "· off"}
-        </span>
-      </summary>
-      <div className="mt-3 flex flex-col gap-3">
+    <div className="flex flex-col gap-4 text-sm">
+      <p className={settings ? "font-medium text-emerald-300" : "text-slate-400"}>
+        {settings ? `Alerts are on (webhook …${settings.webhookTail}).` : "Alerts are off."}
+      </p>
+      <p className="text-slate-400">
+        Once a day, Steam Deal Sniper checks your wishlist and posts in Discord when a game hits its all-time low or
+        goes free. Lows already on your list when you turn this on aren&apos;t announced.
+      </p>
+      {verified ? (
+        <>
+          <ol className="list-decimal space-y-0.5 pl-5 text-xs text-slate-500">
+            <li>In Discord, open the server and channel you want alerts in (your own server is fine).</li>
+            <li>Edit Channel → Integrations → Webhooks → New Webhook → Copy Webhook URL.</li>
+            <li>Paste it here. You&apos;ll get a test message right away.</li>
+          </ol>
+          <AlertsForm on={!!settings} />
+        </>
+      ) : (
         <p className="text-slate-400">
-          Once a day, Steam Deal Sniper checks your wishlist and posts in Discord when a game hits its all-time low or
-          goes free. Lows already on your list when you turn this on aren&apos;t announced.
+          You opened this with a profile link. To turn on alerts,{" "}
+          <a href="/auth/steam" className="text-sky-400 underline decoration-sky-800 hover:text-sky-300">
+            sign in with Steam
+          </a>{" "}
+          so we know the account is yours.
         </p>
-        {verified ? (
-          <>
-            <ol className="list-decimal space-y-0.5 pl-5 text-xs text-slate-500">
-              <li>In Discord, open the server and channel you want alerts in (your own server is fine).</li>
-              <li>Edit Channel → Integrations → Webhooks → New Webhook → Copy Webhook URL.</li>
-              <li>Paste it here. You&apos;ll get a test message right away.</li>
-            </ol>
-            <AlertsForm on={!!settings} />
-          </>
-        ) : (
-          <p className="text-slate-400">
-            You opened this with a profile link. To turn on alerts,{" "}
-            <a href="/auth/steam" className="text-sky-400 underline decoration-sky-800 hover:text-sky-300">
-              sign in with Steam
-            </a>{" "}
-            so we know the account is yours.
+      )}
+    </div>
+  );
+}
+
+function Avatar({ profile, size = "size-full" }: { profile: ProfileInfo; size?: string }) {
+  if (profile) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={profile.avatar} alt="" className={`${size} rounded-full object-cover`} />;
+  }
+  return (
+    <span className={`${size} flex items-center justify-center rounded-full bg-slate-800 text-slate-400`}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden className="size-1/2">
+        <circle cx="12" cy="8" r="4" />
+        <path d="M4 21a8 8 0 0 1 16 0" />
+      </svg>
+    </span>
+  );
+}
+
+function AccountPanel({ steamid, profile, verified }: { steamid: string; profile: ProfileInfo; verified: boolean }) {
+  return (
+    <div className="flex flex-col gap-5 text-sm">
+      <div className="flex items-center gap-4">
+        <Avatar profile={profile} size="size-16" />
+        <div className="min-w-0">
+          <p className="truncate text-lg font-semibold">{profile?.name ?? "Steam user"}</p>
+          <p className="text-xs text-slate-500">Steam ID {steamid}</p>
+          <p className={`mt-1 text-xs ${verified ? "text-emerald-300" : "text-amber-300"}`}>
+            {verified ? "Signed in with Steam" : "Viewing by profile link (not signed in)"}
           </p>
-        )}
+        </div>
       </div>
-    </details>
+
+      <div className="flex flex-col gap-2">
+        {!verified && (
+          <a href="/auth/steam" className="rounded-lg bg-sky-600 py-2 text-center font-medium hover:bg-sky-500">
+            Sign in with Steam
+          </a>
+        )}
+        <a
+          href={`https://steamcommunity.com/profiles/${steamid}`}
+          target="_blank"
+          rel="noreferrer"
+          className="rounded-lg border border-slate-700 py-2 text-center hover:border-slate-500"
+        >
+          View Steam profile ↗
+        </a>
+        <form action={signOut}>
+          <button className="w-full rounded-lg border border-rose-500/40 py-2 text-rose-300 hover:bg-rose-500/10">
+            Sign out
+          </button>
+        </form>
+      </div>
+      {verified && (
+        <p className="text-xs text-slate-500">
+          To use a different Steam account, sign out, then sign in again. If Steam signs you straight back in, switch
+          accounts on steamcommunity.com first.
+        </p>
+      )}
+    </div>
   );
 }

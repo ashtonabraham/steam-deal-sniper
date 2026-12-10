@@ -67,6 +67,14 @@ CREATE TABLE IF NOT EXISTS users (
   country TEXT NOT NULL
 );
 
+-- Steam display name and avatar for the account button, refreshed daily.
+CREATE TABLE IF NOT EXISTS profiles (
+  steamid    TEXT    PRIMARY KEY,
+  name       TEXT    NOT NULL,
+  avatar     TEXT    NOT NULL,
+  checked_at INTEGER NOT NULL
+);
+
 -- Daily Discord alerts. One webhook per user; only users signed in through
 -- Steam can set one. last_run_at orders the daily job so anyone skipped for
 -- time goes first next day.

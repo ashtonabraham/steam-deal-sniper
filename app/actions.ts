@@ -28,14 +28,12 @@ export async function submitProfileLink(_: ActionState, form: FormData): Promise
   redirect("/");
 }
 
-export async function syncNow(_: ActionState, form: FormData): Promise<ActionState> {
+export async function syncNow(): Promise<ActionState> {
   const session = await getSession();
   if (!session) return { error: "Sign in first." };
   try {
-    const r = await syncWishlist(session.steamid, {
-      force: form.get("force") === "1",
-      country: await visitorCountry(),
-    });
+    // Prices younger than 6 hours come from the cache; the rest are re-checked.
+    const r = await syncWishlist(session.steamid, { country: await visitorCountry() });
     revalidatePath("/");
     return { message: `${r.requests} API calls · ${r.priced} priced · ${r.skipped} cached · ${r.changed} changed` };
   } catch (e) {

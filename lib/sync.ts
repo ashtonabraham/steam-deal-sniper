@@ -2,11 +2,13 @@ import { db } from "./db";
 import { ApiStats } from "./http";
 import { getPrices, getSubs, lookupSteamApps } from "./itad";
 import { resolveStoreUrls } from "./links";
-import { fallbackImage, getAppInfo, getWishlist } from "./steam";
+import { fallbackImage, getAppInfo, getProfile, getWishlist } from "./steam";
 
 // Game prices move a few times a month, so re-pricing more often than this
 // just burns quota. A forced sync ignores it.
 export const PRICE_TTL_SECS = 6 * 60 * 60;
+// Names and avatars rarely change.
+const PROFILE_TTL_SECS = 24 * 60 * 60;
 // Retry ITAD matching for unknown games weekly (they may get added).
 const MAP_RETRY_SECS = 7 * 24 * 60 * 60;
 
@@ -38,8 +40,9 @@ export async function syncWishlist(
   const stats = new ApiStats();
   const conn = await db();
 
-  // 1. Wishlist: always one request, it's the source of truth.
-  const items = await getWishlist(steamid, stats);
+  // 1. Wishlist: always one request, it's the source of truth. The profile
+  //    (name and avatar) is fetched alongside when it's a day old.
+  const [items] = await Promise.all([getWishlist(steamid, stats), refreshProfile(steamid, stats)]);
   await conn.batch(
     [
       { sql: "DELETE FROM wishlist WHERE steamid = ?", args: [steamid] },
@@ -141,6 +144,20 @@ export async function syncWishlist(
       result.wishlist, result.newGames, result.priced, result.skipped, result.changed],
   });
   return result;
+}
+
+async function refreshProfile(steamid: string, stats: ApiStats) {
+  const conn = await db();
+  const res = await conn.execute({ sql: "SELECT checked_at FROM profiles WHERE steamid = ?", args: [steamid] });
+  const checked = res.rows[0]?.checked_at;
+  if (checked !== undefined && now() - Number(checked) < PROFILE_TTL_SECS) return;
+  const profile = await getProfile(steamid, stats);
+  if (!profile) return;
+  await conn.execute({
+    sql: `INSERT INTO profiles (steamid, name, avatar, checked_at) VALUES (?, ?, ?, ?)
+          ON CONFLICT (steamid) DO UPDATE SET name = excluded.name, avatar = excluded.avatar, checked_at = excluded.checked_at`,
+    args: [steamid, profile.name, profile.avatar, now()],
+  });
 }
 
 /** Re-prices this user's stale games for `country`, and refreshes their subscriptions. */
