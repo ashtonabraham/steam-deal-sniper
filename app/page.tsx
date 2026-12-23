@@ -6,11 +6,10 @@ import { ModalButton } from "./modal";
 import { formatMoney as money } from "@/lib/money";
 import { getAlertSettings, type AlertSettings } from "@/lib/alerts";
 import {
-  getLastSync,
+  getLastSyncedAt,
   getProfileInfo,
   getWishlistRows,
   type DealStatus,
-  type LastSync,
   type ProfileInfo,
   type WishlistRow,
 } from "@/lib/queries";
@@ -20,7 +19,7 @@ export const dynamic = "force-dynamic";
 const FILTERS: { key: string; label: string; match: (r: WishlistRow) => boolean }[] = [
   { key: "all", label: "All", match: () => true },
   { key: "atl", label: "🔥 All-time low", match: (r) => r.status === "atl" || r.status === "free" },
-  { key: "near", label: "Near ATL", match: (r) => ["free", "atl", "near"].includes(r.status) },
+  { key: "near", label: "Near low", match: (r) => ["free", "atl", "near"].includes(r.status) },
   { key: "sale", label: "On sale", match: (r) => r.status !== "full" && r.status !== "none" },
   { key: "subs", label: "🎮 In a subscription", match: (r) => r.subs.length > 0 },
 ];
@@ -28,8 +27,8 @@ const FILTERS: { key: string; label: string; match: (r: WishlistRow) => boolean 
 const BADGE: Record<DealStatus, { text: string; cls: string } | null> = {
   free: { text: "🎁 Free", cls: "bg-emerald-500/15 text-emerald-300 ring-emerald-500/40" },
   atl: { text: "🔥 All-time low", cls: "bg-orange-500/15 text-orange-300 ring-orange-500/40" },
-  near: { text: "Near ATL", cls: "bg-amber-500/15 text-amber-300 ring-amber-500/40" },
-  sale: { text: "On sale", cls: "bg-sky-500/15 text-sky-300 ring-sky-500/40" },
+  near: { text: "Near low", cls: "bg-amber-500/15 text-amber-300 ring-amber-500/40" },
+  sale: null, // the discount next to the price already says it
   full: null,
   none: { text: "No price yet", cls: "bg-slate-500/15 text-slate-400 ring-slate-500/40" },
 };
@@ -44,6 +43,16 @@ function countryName(code: string): string {
 
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString("en", { month: "short", day: "numeric" });
 
+function timeAgo(unixSeconds: number): string {
+  const min = Math.floor((Date.now() / 1000 - unixSeconds) / 60);
+  if (min < 1) return "just now";
+  if (min < 60) return `${min} min ago`;
+  const hours = Math.floor(min / 60);
+  if (hours < 24) return `${hours} hr ago`;
+  const days = Math.floor(hours / 24);
+  return days === 1 ? "yesterday" : `${days} days ago`;
+}
+
 const ERRORS: Record<string, string> = {
   login: "Steam sign-in didn't go through. Please try again.",
   sync: "You're signed in, but importing your wishlist failed. Try Sync in a minute.",
@@ -57,41 +66,40 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ f
 
   if (!steamid) {
     return (
-      <main className="mx-auto max-w-xl px-4 py-24">
-        <h1 className="mb-2 text-3xl font-bold">Steam Deal Sniper</h1>
-        <p className="mb-8 text-slate-400">
-          Watches your Steam wishlist across ~30 stores and flags anything at or near its all-time low.
-        </p>
+      // Equal rows above and below keep the button centered, even when the link below it expands.
+      <main className="grid min-h-dvh grid-rows-[1fr_auto_1fr] justify-items-center px-4 text-center">
+        <div className="self-end pb-8 pt-8">
+          <h1 className="mb-2 text-3xl font-bold">Steam Deal Sniper</h1>
+          <p className="text-slate-400">Your wishlist at its lowest price.</p>
+        </div>
         {/* A plain <a>, not <Link>: this leaves the app for Steam's login page. */}
         <a
           href="/auth/steam"
-          className="inline-flex items-center gap-2 rounded-lg bg-sky-600 px-5 py-2.5 font-medium hover:bg-sky-500"
+          aria-label="Sign in with Steam"
+          className="inline-flex items-center gap-2.5 rounded-lg bg-sky-600 px-6 py-3 font-medium hover:bg-sky-500"
         >
-          Sign in with Steam
+          Sign in
+          <SteamLogo />
         </a>
-        <p className="mt-3 text-xs text-slate-500">
-          You sign in on steamcommunity.com. Steam Deal Sniper only receives your public Steam ID, never your password. Not affiliated with Valve or Steam.
-        </p>
-        {errorText && <p className="mt-4 text-sm text-rose-400">{errorText}</p>}
-
-        <details className="mt-10 rounded-xl border border-slate-800 bg-slate-900/40 px-4 py-3" open={error === "login"}>
-          <summary className="cursor-pointer text-sm text-slate-300">
-            Steam sign-in won&apos;t load? Use your profile link instead
-          </summary>
-          <p className="mb-4 mt-2 text-xs text-slate-500">
-            Some school and work networks block steamcommunity.com, where Steam sign-in happens. This shows your
-            public wishlist without signing in.
-          </p>
-          <ProfileLinkForm />
-        </details>
+        <div className="w-full max-w-sm pb-8 pt-4">
+          {errorText && <p className="mb-4 text-sm text-rose-400">{errorText}</p>}
+          <details open={error === "login"}>
+            <summary className="mx-auto w-fit list-none text-sm text-slate-400 underline decoration-slate-600 underline-offset-4 hover:text-slate-200 [&::-webkit-details-marker]:hidden">
+              Use your profile link instead
+            </summary>
+            <div className="mt-4">
+              <ProfileLinkForm />
+            </div>
+          </details>
+        </div>
       </main>
     );
   }
 
   const active = FILTERS.find((f) => f.key === filter) ?? FILTERS[0];
-  const [{ country, rows }, lastSync, alerts, profile] = await Promise.all([
+  const [{ country, rows }, syncedAt, alerts, profile] = await Promise.all([
     getWishlistRows(steamid),
-    getLastSync(steamid),
+    getLastSyncedAt(steamid),
     getAlertSettings(steamid),
     getProfileInfo(steamid),
   ]);
@@ -111,7 +119,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ f
           </div>
         </div>
         <div className="flex items-start gap-2">
-          <SyncButton />
+          <SyncButton synced={syncedAt === null ? undefined : `Synced ${timeAgo(syncedAt)}`} />
           <ModalButton
             label={alerts ? "Alerts (on)" : "Alerts"}
             title="Daily Discord alerts"
@@ -147,9 +155,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ f
           Settings, set <b className="text-slate-200">Game details</b> to Public, then hit Sync.
         </p>
       )}
-
-      {lastSync && <SyncStats s={lastSync} />}
-
 
       <nav className="mb-6 flex flex-wrap gap-2">
         {FILTERS.map((f) => (
@@ -188,14 +193,24 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ f
   );
 }
 
+function SteamLogo() {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden className="size-5">
+      <path d="M11.979 0C5.678 0 .511 4.86.022 11.037l6.432 2.658c.545-.371 1.203-.59 1.912-.59.063 0 .125.004.188.006l2.861-4.142V8.91c0-2.495 2.028-4.524 4.524-4.524 2.494 0 4.524 2.031 4.524 4.527s-2.03 4.525-4.524 4.525h-.105l-4.076 2.911c0 .052.004.105.004.159 0 1.875-1.515 3.396-3.39 3.396-1.635 0-3.016-1.173-3.331-2.727L.436 15.27C1.862 20.307 6.486 24 11.979 24c6.627 0 11.999-5.373 11.999-12S18.605 0 11.979 0zM7.54 18.21l-1.473-.61c.262.543.714.999 1.314 1.25 1.297.539 2.793-.076 3.332-1.375.263-.63.264-1.319.005-1.949s-.75-1.121-1.377-1.383c-.624-.26-1.29-.249-1.878-.03l1.523.63c.956.4 1.409 1.5 1.009 2.455-.397.957-1.497 1.41-2.454 1.012H7.54zm11.415-9.303c0-1.662-1.353-3.015-3.015-3.015-1.665 0-3.015 1.353-3.015 3.015 0 1.665 1.35 3.015 3.015 3.015 1.663 0 3.015-1.35 3.015-3.015zm-5.273-.005c0-1.252 1.013-2.266 2.265-2.266 1.249 0 2.266 1.014 2.266 2.266 0 1.251-1.017 2.265-2.266 2.265-1.253 0-2.265-1.014-2.265-2.265z" />
+    </svg>
+  );
+}
+
 function GameCard({ r }: { r: WishlistRow }) {
   const badge = BADGE[r.status];
-  const aboveLow = r.priceCents !== null && r.lowAllCents ? r.priceCents - r.lowAllCents : null;
+  const aboveLow = r.priceCents !== null && r.lowAllCents !== null ? r.priceCents - r.lowAllCents : null;
+  // At the low, the badge already says so.
+  const lowText = aboveLow !== null && aboveLow > 0 ? `${money(aboveLow, r.currency)} above all-time low` : null;
   return (
-    <li className="overflow-hidden rounded-xl border border-slate-800 bg-slate-900/60">
+    <li className="flex flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900/60">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={r.image} alt="" loading="lazy" className="aspect-[460/215] w-full object-cover" />
-      <div className="flex flex-col gap-3 p-4">
+      <div className="flex flex-1 flex-col gap-3 p-4">
         <div className="flex items-start justify-between gap-2">
           <h2 className="font-semibold leading-tight">{r.title}</h2>
           {badge && <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs ring-1 ${badge.cls}`}>{badge.text}</span>}
@@ -223,19 +238,12 @@ function GameCard({ r }: { r: WishlistRow }) {
                 </>
               )}
             </div>
-            <dl className="grid grid-cols-2 gap-x-4 text-xs text-slate-400">
-              <dt>All-time low</dt>
-              <dd className="text-right text-slate-300">{money(r.lowAllCents, r.currency)}</dd>
-              <dt>1-year low</dt>
-              <dd className="text-right text-slate-300">{money(r.lowY1Cents, r.currency)}</dd>
-              <dt>Above ATL</dt>
-              <dd className="text-right text-slate-300">{aboveLow === null ? "—" : aboveLow <= 0 ? "at the low" : `+${money(aboveLow, r.currency)}`}</dd>
-            </dl>
+            {lowText && <p className="text-sm text-slate-400">{lowText}</p>}
             <a
               href={r.url!}
               target="_blank"
               rel="noreferrer"
-              className="mt-1 rounded-lg bg-slate-800 py-2 text-center text-sm hover:bg-slate-700"
+              className="mt-auto rounded-lg bg-slate-800 py-2 text-center text-sm hover:bg-slate-700"
             >
               Buy on {r.shop} →
             </a>
@@ -247,36 +255,6 @@ function GameCard({ r }: { r: WishlistRow }) {
         )}
       </div>
     </li>
-  );
-}
-
-function SyncStats({ s }: { s: LastSync }) {
-  const ago = Math.round((Date.now() / 1000 - s.ranAt) / 60);
-  const items = [
-    ["API calls", s.requests],
-    ["new games", s.newGames],
-    ["priced", s.priced],
-    ["served from cache", s.skipped],
-    ["price changes", s.changed],
-  ] as const;
-  return (
-    <section className="mb-6 rounded-xl border border-slate-800 bg-slate-900/40 px-4 py-3 text-sm">
-      <div className="flex flex-wrap gap-x-6 gap-y-1">
-        <span className="text-slate-400">
-          Last sync {ago < 1 ? "just now" : `${ago} min ago`} in {(s.ms / 1000).toFixed(1)}s
-        </span>
-        {items.map(([label, n]) => (
-          <span key={label}>
-            <b>{n}</b> <span className="text-slate-400">{label}</span>
-          </span>
-        ))}
-      </div>
-      <p className="mt-1 text-xs text-slate-500">
-        {Object.entries(s.byApi)
-          .map(([api, n]) => `${api}: ${n}`)
-          .join(" · ")}
-      </p>
-    </section>
   );
 }
 

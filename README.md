@@ -17,7 +17,7 @@ The point of the project is to stay fast and cheap on API calls as the wishlist 
 - **Caching what changes slowly.** Prices and subscriptions are re-checked at most every 6 hours per country; Sync uses the cache for anything newer.
 - **Storing only changes.** A new price row is written only when the price actually moves, so a week at the same price is one row, not seven.
 - **Retries that back off.** Rate-limited or failed requests wait (honoring `Retry-After`, otherwise exponential backoff with jitter) instead of failing the sync.
-- **Per-sync accounting.** Every sync records how many requests it made to each API, shown on the dashboard. A repeat sync of a cached wishlist costs one request.
+- **Per-sync accounting.** Every sync records how many requests it made to each API (in the `syncs` table). A repeat sync of a cached wishlist costs one request.
 
 Store links are resolved server-side once per deal, skipping the affiliate redirect chain that ad blockers tend to break.
 

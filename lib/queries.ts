@@ -17,7 +17,6 @@ export type WishlistRow = {
   shop: string | null;
   url: string | null;
   lowAllCents: number | null;
-  lowY1Cents: number | null;
   subs: Sub[];
   status: DealStatus;
 };
@@ -44,7 +43,7 @@ export async function getWishlistRows(steamid: string): Promise<{ country: strin
   const country = user.rows[0] ? String(user.rows[0].country) : "US";
   const res = await conn.execute({
     sql: `SELECT g.appid, g.title, g.image, g.itad_id, w.priority,
-                 p.currency, p.price_cents, p.regular_cents, p.cut, p.shop, p.low_all_cents, p.low_y1_cents,
+                 p.currency, p.price_cents, p.regular_cents, p.cut, p.shop, p.low_all_cents,
                  COALESCE(l.store_url, p.url) AS url, s.subs
           FROM wishlist w
           JOIN games g ON g.appid = w.appid
@@ -74,7 +73,6 @@ export async function getWishlistRows(steamid: string): Promise<{ country: strin
       shop: r.shop === null ? null : String(r.shop),
       url: r.url === null ? null : String(r.url),
       lowAllCents,
-      lowY1Cents: num(r.low_y1_cents),
       subs: r.subs === null ? [] : (JSON.parse(String(r.subs)) as Sub[]),
       status: dealStatus(priceCents, cut, lowAllCents),
     };
@@ -84,35 +82,15 @@ export async function getWishlistRows(steamid: string): Promise<{ country: strin
   return { country, rows };
 }
 
-export type LastSync = {
-  ranAt: number;
-  ms: number;
-  requests: number;
-  byApi: Record<string, number>;
-  newGames: number;
-  priced: number;
-  skipped: number;
-  changed: number;
-};
-
-export async function getLastSync(steamid: string): Promise<LastSync | null> {
+/** When this wishlist last synced, in unix seconds. */
+export async function getLastSyncedAt(steamid: string): Promise<number | null> {
   const conn = await db();
   const res = await conn.execute({
-    sql: "SELECT * FROM syncs WHERE steamid = ? ORDER BY id DESC LIMIT 1",
+    sql: "SELECT ran_at FROM syncs WHERE steamid = ? ORDER BY id DESC LIMIT 1",
     args: [steamid],
   });
   const r = res.rows[0];
-  if (!r) return null;
-  return {
-    ranAt: Number(r.ran_at),
-    ms: Number(r.ms),
-    requests: Number(r.requests),
-    byApi: JSON.parse(String(r.by_api)),
-    newGames: Number(r.new_games),
-    priced: Number(r.priced),
-    skipped: Number(r.skipped),
-    changed: Number(r.changed),
-  };
+  return r ? Number(r.ran_at) : null;
 }
 
 export type ProfileInfo = { name: string; avatar: string } | null;

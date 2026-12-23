@@ -9,15 +9,12 @@ export function ProfileLinkForm() {
   const [state, action, pending] = useActionState(submitProfileLink, initial);
   return (
     <form action={action} className="flex flex-col gap-2">
-      <label htmlFor="profile" className="text-sm text-slate-400">
-        Steam profile link or SteamID64
-      </label>
       <div className="flex gap-2">
         <input
-          id="profile"
           name="profile"
           required
-          placeholder="76561198000000000"
+          placeholder="Profile link or SteamID64"
+          aria-label="Steam profile link or SteamID64"
           className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 outline-none focus:border-sky-500"
         />
         <button
@@ -27,19 +24,17 @@ export function ProfileLinkForm() {
           {pending ? "Importing…" : "Continue"}
         </button>
       </div>
-      <p className="text-xs text-slate-500">
-        Your SteamID64 is the &ldquo;Steam ID&rdquo; number at store.steampowered.com/account.
-      </p>
       {state.error && <p className="text-sm text-rose-400">{state.error}</p>}
     </form>
   );
 }
 
-export function SyncButton() {
+export function SyncButton({ synced }: { synced?: string }) {
   const [state, action, pending] = useActionState(syncNow, initial);
   return (
     <div className="flex flex-col items-end gap-1">
-      <form action={action}>
+      <form action={action} className="flex items-center gap-3">
+        {synced && !pending && <span className="text-xs text-slate-500">{synced}</span>}
         <button
           disabled={pending}
           className="flex h-9 items-center gap-2 rounded-lg bg-sky-600 px-3 text-sm font-medium hover:bg-sky-500 disabled:opacity-50"
@@ -61,7 +56,6 @@ export function SyncButton() {
         </button>
       </form>
       {state.error && <p className="max-w-xs text-right text-xs text-rose-400">{state.error}</p>}
-      {state.message && <p className="text-xs text-slate-400">{state.message}</p>}
     </div>
   );
 }

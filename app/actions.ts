@@ -33,9 +33,9 @@ export async function syncNow(): Promise<ActionState> {
   if (!session) return { error: "Sign in first." };
   try {
     // Prices younger than 6 hours come from the cache; the rest are re-checked.
-    const r = await syncWishlist(session.steamid, { country: await visitorCountry() });
-    revalidatePath("/");
-    return { message: `${r.requests} API calls · ${r.priced} priced · ${r.skipped} cached · ${r.changed} changed` };
+    await syncWishlist(session.steamid, { country: await visitorCountry() });
+    revalidatePath("/"); // also refreshes the "Synced just now" text
+    return {};
   } catch (e) {
     return { error: (e as Error).message };
   }
