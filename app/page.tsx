@@ -81,7 +81,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ f
           Sign in
           <SteamLogo />
         </a>
-        <div className="w-full max-w-sm pb-8 pt-4">
+        <div className="flex w-full max-w-sm flex-col pb-6 pt-4">
           {errorText && <p className="mb-4 text-sm text-rose-400">{errorText}</p>}
           <details open={error === "login"}>
             <summary className="mx-auto w-fit list-none text-sm text-slate-400 underline decoration-slate-600 underline-offset-4 hover:text-slate-200 [&::-webkit-details-marker]:hidden">
@@ -91,6 +91,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ f
               <ProfileLinkForm />
             </div>
           </details>
+          <p className="mt-auto pt-8 text-xs text-slate-500">Not affiliated with Valve or Steam.</p>
         </div>
       </main>
     );
